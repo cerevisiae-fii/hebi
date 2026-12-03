@@ -14,34 +14,40 @@ h1{font-size:20px;margin:4px 0 8px}
 #wrap{position:relative;border-radius:10px;overflow:hidden;box-shadow:0 4px 18px rgba(0,0,0,.25)}
 canvas{display:block;touch-action:none}
 #menu{position:absolute;inset:0;background:color-mix(in srgb,var(--card) 90%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:8px}
-#menu h2{margin:0;font-size:24px}#menu p{margin:2px 0;color:var(--mut);font-size:13px}
+#menu h2{margin:0;font-size:24px}#menu p{white-space:pre-line;margin:2px 0;color:var(--mut);font-size:13px}
 .row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 button{font:inherit;color:var(--fg);background:var(--card);border:2px solid var(--mut);border-radius:8px;padding:7px 12px;cursor:pointer}
 button.on{border-color:var(--ac);background:var(--ac);color:#fff}
 #go{background:var(--ac);color:#fff;border-color:var(--ac);font-size:18px;padding:9px 28px;margin-top:6px}
+#rc{display:none;gap:6px;align-items:center;margin-top:8px;width:100%;max-width:520px}#rc input{flex:1}
 #pad{display:grid;grid-template-columns:repeat(3,56px);grid-template-rows:repeat(2,56px);gap:6px;margin-top:12px}
 #pad button{padding:0;font-size:22px}
 @media (pointer:fine){#pad{display:none}}
 </style></head><body>
 <div id="hud"><span>スコア <b id="sc">0</b></span><span>長さ <b id="ln">3</b></span><span id="ly"></span></div>
 <div id="wrap"><canvas id="c"></canvas>
-<div id="menu"><h2 id="mt">ヘビゲーム</h2><p id="ms">難易度</p><div class="row" id="dr"></div><p>モード</p><div class="row" id="mr"></div><button id="go">スタート</button><p>矢印キー / WASD / スワイプ</p></div></div>
+<div id="menu"><h2 id="mt">ヘビゲーム</h2><p id="ms">難易度</p><div class="row" id="dr"></div><p>モード</p><div class="row" id="mr"></div><p>速度</p><div class="row" id="sr"></div><button id="go">スタート</button><button id="rpb" style="display:none">3Dリプレイ</button><p>矢印キー / WASD / スワイプ</p></div></div>
+<div id="rc"><button id="pp">⏸</button><input type="range" id="sl" min="0" value="0"><button id="ro">回転</button><button id="cl">閉じる</button></div>
 <div id="pad"><span></span><button data-d="0,-1">↑</button><span></span><button data-d="-1,0">←</button><button data-d="0,1">↓</button><button data-d="1,0">→</button></div>
 <script>
 const $=id=>document.getElementById(id),cv=$('c'),cx=cv.getContext('2d');
-const D=[{n:5,h:3,ms:480,t:'かんたん 5×5'},{n:7,h:7,ms:360,t:'ふつう 7×7'},{n:17,h:11,ms:240,t:'むずかしい 17×17'}];
+const D=[{n:5,h:2,t:'スモール 5×5'},{n:7,h:4,t:'ノーマル 7×7'},{n:9,h:6,t:'ラージ 9×9'}];
+const SP=[{t:'スロー 1倍',m:1},{t:'ノーマル 1.5倍',m:1.5},{t:'ファスト 2倍',m:2}];
+const MS=()=>480/SP[si].m;
 const MODES=['リンゴのみ','障害物あり'];
-let di=0,om=0,st='menu',N,H,cell,W,dpr=1,sn=null,dir,dq,ap,ob,obc,cap,score,maxL,dz=0,eff=null,pause=0,last=0,oldSn=null,tickT=0,hz0=0;
+let di=0,om=1,si=0,st='menu',N,H,cell,W,dpr=1,sn=null,dir,dq,ap,ob,obc,cap,score,maxL,dz=0,eff=null,pause=0,last=0,oldSn=null,tickT=0,hz0=0,rec=[],oev=[],up=[],stc=0,drop=false,rf=0,rp=false,yaw=Math.PI/4,pitch=Math.PI/6,drag=null,rlast=0;
+const GRAD=20; // この長さまでは1節ごとの色の変化を固定(小さいほど早く黄色になる)
 const dark=()=>document.documentElement.dataset.theme==='dark'||(document.documentElement.dataset.theme!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches);
 
 function size(){const d=D[di];N=d.n;H=d.h;cell=Math.max(8,Math.floor(Math.min(innerWidth-16,innerHeight-(matchMedia('(pointer:coarse)').matches?210:70))/N));W=N*cell;dpr=devicePixelRatio||1;cv.width=cv.height=W*dpr;cv.style.width=cv.style.height=W+'px'}
-function init(){size();const c=N>>1;sn=[{x:c,y:c,z:0},{x:c-1,y:c,z:0},{x:c-2,y:c,z:0}];dir=[1,0];dq=[];oldSn=sn.slice();hz0=0;tickT=-1e9;ob=new Uint8Array(N*N);obc=0;cap=2*Math.max(1,Math.round(N*N*.05/2)*1);score=0;maxL=0;dz=0;eff=null;ap=null;spawnApple();hud()}
-function hud(){$('sc').textContent=score;$('ln').textContent=sn.length;$('ly').textContent=''}
+function init(){size();const c=N>>1;sn=[{x:c,y:c,z:0},{x:c-1,y:c,z:0},{x:c-2,y:c,z:0}];dir=[1,0];dq=[];oldSn=sn.slice();hz0=0;tickT=-1e9;ob=new Uint8Array(N*N);obc=0;cap=2*Math.max(1,Math.round(N*N*.05/2)*1);score=0;maxL=0;dz=0;eff=null;ap=null;spawnApple();rec=[];oev=[];stc=0;up=Array.from({length:H},()=>new Uint8Array(N*N));snap();$('rpb').style.display='none';hud()}
+function hud(){$('sc').textContent=score;$('ln').textContent=sn.length;$('ly').textContent=maxL>0?(sn[0].z===H-1?(H<3?'上階':(sn[0].z+1)+'階 最上階'):(H<3?'下階':(sn[0].z+1)+'階')):''}
 
-function occ(x,y,z,ex){if(z===0&&ob[y*N+x])return true;const n=sn.length-(ex?1:0);for(let i=0;i<n;i++){const s=sn[i];if(s.x===x&&s.y===y&&s.z===z)return true}return false}
+const OB=z=>z===0?ob:up[z];
+function occ(x,y,z,ex){if(OB(z)[y*N+x])return true;const n=sn.length-(ex?1:0);for(let i=0;i<n;i++){const s=sn[i];if(s.x===x&&s.y===y&&s.z===z)return true}return false}
 
 function spawnApple(){const b=new Set(sn.map(s=>(s.z*N+s.y)*N+s.x)),c=[];
- for(let z=0;z<=maxL;z++)for(let i=0;i<N*N;i++)if(!(z===0&&ob[i])&&!b.has(z*N*N+i))c.push({x:i%N,y:(i/N)|0,z});
+ for(let z=0;z<=maxL;z++)for(let i=0;i<N*N;i++)if(!OB(z)[i]&&!b.has(z*N*N+i))c.push({x:i%N,y:(i/N)|0,z});
  ap=c.length?c[Math.random()*c.length|0]:null;if(ap)ap.seen=ap.z<=sn[0].z}
 
 // 障害物: 盤面を最後まで埋められるよう、(1)隣り合う2マス(白黒1つずつ=偶奇維持) (2)袋小路なし(全マス次数2以上) (3)連結 (4)切断点なし をすべて満たす時だけ置く
@@ -56,10 +62,12 @@ function addObs(){if(obc>=cap)return;const h=sn[0];
  const bad=(a,b)=>ob[b*N+a]||sn.some(s=>s.x===a&&s.y===b)||(ap&&ap.x===a&&ap.y===b)||Math.abs(a-h.x)+Math.abs(b-h.y)<4;
  for(let t=0;t<50;t++){const x=Math.random()*N|0,y=Math.random()*N|0,v=Math.random()<.5,x2=x+(v?0:1),y2=y+(v?1:0);
   if(x2>=N||y2>=N||bad(x,y)||bad(x2,y2))continue;
-  ob[y*N+x]=ob[y2*N+x2]=1;if(valid()){obc+=2;return}ob[y*N+x]=ob[y2*N+x2]=0}}
+  ob[y*N+x]=ob[y2*N+x2]=1;if(valid()){obc+=2;oev.push({f:rec.length,z:0,i:y*N+x},{f:rec.length,z:0,i:y2*N+x2});return}ob[y*N+x]=ob[y2*N+x2]=0}}
 
-function die(msg){st='over';$('mt').textContent='ゲームオーバー';$('ms').textContent=msg+'　スコア '+score+(maxL>0?' / 到達 '+(maxL+1)+'層':'');$('go').textContent='もう一度';$('menu').style.display='flex';menuBtns()}
+function die(msg){st='over';$('mt').textContent='ゲームオーバー';$('ms').textContent=msg+'　スコア '+score+(maxL>0?' / 到達 '+(H<3?'上階':(maxL+1)+'階'):'')+'\n'+D[di].t+' / '+MODES[om]+' / 速度 '+SP[si].t;$('go').textContent='もう一度';$('rpb').style.display=rec.length>1?'':'none';$('menu').style.display='flex';menuBtns()}
 function step(){if(dq.length)dir=dq.shift();const h=sn[0];let x=h.x,y=h.y,z=h.z;
+ if(!sn.some(s=>s.z===0||OB(s.z-1)[s.y*N+s.x])){oldSn=sn.slice();hz0=h.z;tickT=last;drop=true;sn=sn.map(s=>({x:s.x,y:s.y,z:s.z-1}));snap();hud();return}
+ drop=false;
  // 1動作ごとに「横」「上」「下」のどれか1つだけ動く
  if(z>0&&!occ(x,y,z-1,false))z--;
  else{const tx=x+dir[0],ty=y+dir[1];
@@ -70,16 +78,19 @@ function step(){if(dq.length)dir=dq.shift();const h=sn[0];let x=h.x,y=h.y,z=h.z;
  oldSn=sn.slice();hz0=h.z;tickT=last;
  sn.unshift({x,y,z});if(!eat)sn.pop();
  if(z>h.z){const first=maxL===0;if(z>maxL)maxL=z;eff={t:performance.now(),big:first,d:0};if(first)pause=performance.now()+450}
- if(eat){score++;ap=null;if(om)addObs();spawnApple()}else if(!ap)spawnApple();
+ if(eat){score++;ap=null;if(om){addObs();if(maxL>0)addStack()}spawnApple()}else if(!ap)spawnApple();
  if(ap&&z>=ap.z)ap.seen=true;
+ for(let q=1;q<=z;q++){const u=up[q];for(let i=0;i<N*N;i++)if(u[i]===1)u[i]=2}
+ snap();
  hud()}
 
 function rr(x,y,w,r){cx.beginPath();cx.roundRect(x,y,w,w,r)}
 function pos(i,e){const n=sn.length,t=sn[i];
+ if(drop)return{x:t.x,y:t.y,l:e<.5?oldSn[i].z:t.z};
  if(i===0&&n>1){const f=sn[1];return{x:f.x+(t.x-f.x)*e,y:f.y+(t.y-f.y)*e,l:e<.5?f.z:t.z}}
  return{x:t.x,y:t.y,l:t.z}}
 function pts(e){const n=sn.length,a=sn.map((_,i)=>pos(i,e));
- if(n>1&&oldSn.length===n){const f=oldSn[n-1],t=sn[n-1];a.push({x:f.x+(t.x-f.x)*e,y:f.y+(t.y-f.y)*e,l:e<.5?f.z:t.z})}
+ if(!drop&&n>1&&oldSn.length===n){const f=oldSn[n-1],t=sn[n-1];a.push({x:f.x+(t.x-f.x)*e,y:f.y+(t.y-f.y)*e,l:e<.5?f.z:t.z})}
  return a}
 function snakeLayer(k,col,e){const p=new Path2D();let pv=null;const P=pts(e);
  for(let i=0;i<P.length;i++){const q=P[i];if(q.l!==k){pv=null;continue}
@@ -98,7 +109,7 @@ function apple(a){const c=cell,x=a.x*c+c/2,y=a.y*c+c/2+c*.04,p=1+.05*Math.sin(pe
 
 const HU=[130,210,48,330,10,175,265,85,195,30,290];
 function hueAt(d){const a=Math.floor(d),f=d-a,p=HU[a%HU.length],q=HU[(a+1)%HU.length];return p+(q-p)*f}
-function draw(now){const e=Math.min(1,(now-tickT)/D[di].ms),z=sn?sn[0].z:0;dz=hz0+(z-hz0)*e;const dk=dark();
+function draw(now){if(st==='replay'){draw3D();return}const e=Math.min(1,(now-tickT)/MS()),z=sn?sn[0].z:0;dz=hz0+(z-hz0)*e;const dk=dark();
  cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,W);
  let sc=1,sx=0,sy=0;
  if(eff){const e=now-eff.t;if(e<350)sc=1+.07*(1-e/350);if(eff.big&&e<450){sx=(Math.random()-.5)*9*(1-e/450);sy=(Math.random()-.5)*9*(1-e/450)}}
@@ -109,7 +120,7 @@ function draw(now){const e=Math.min(1,(now-tickT)/D[di].ms),z=sn?sn[0].z:0;dz=hz
  for(let k=0;k<=topL;k++){const d=k-dz;let al=Math.max(.1,Math.min(1,1-.6*Math.abs(d)));if(d>.05)al*=.6;const o=-d*cell*.12;
   cx.save();cx.globalAlpha=al;cx.translate(o,o);
   const dl=Math.round(Math.abs(k-dz)),gr=dk?(dl===1?'#8a9198':'#59606a'):(dl===1?'#8b9197':'#c4c7ca');
-  if(k===0)for(let i=0;i<N*N;i++)if(ob[i])rock(i,dl===0?(dk?'#5a626c':'#7d8791'):gr);
+  {const O=OB(k);for(let i=0;i<N*N;i++)if(O[i]&&(k===0||k<=kmax||O[i]===2))rock(i,dl===0?(dk?'#5a626c':'#7d8791'):gr)}
   if(ap&&ap.z===k&&(ap.seen||k<=kmax))apple(ap);
   snakeLayer(k,dl===0?(dk?'#3fcf7a':'#1f9a52'):gr,e);
   if(k===Math.round(dz))eyes(e);
@@ -118,17 +129,53 @@ function draw(now){const e=Math.min(1,(now-tickT)/D[di].ms),z=sn?sn[0].z:0;dz=hz
  cx.restore();
 }
 
-function loop(now){if(st==='play'&&now>pause&&now-last>=D[di].ms){last+=D[di].ms;if(now-last>D[di].ms)last=now;step()}if(sn)draw(now);requestAnimationFrame(loop)}
+function snap(){const s=new Int8Array(sn.length*3);sn.forEach((p,i)=>{s[i*3]=p.x;s[i*3+1]=p.y;s[i*3+2]=p.z});rec.push({s,a:ap?[ap.x,ap.y,ap.z]:null})}
+// 障害物の積み重ね: 既存の障害物の真上に1マスずつ置く(下の障害物に完全に乗るので、1層目の埋め尽くしには影響しない)
+function addStack(){const zs=Math.min(maxL,H-1);if(stc>=2*N||zs<1)return;const h=sn[0];
+ const ok=(z,x,y)=>x<N&&y<N&&OB(z-1)[y*N+x]&&!OB(z)[y*N+x]&&Math.abs(x-h.x)+Math.abs(y-h.y)>=3&&!sn.some(s=>s.x===x&&s.y===y&&s.z===z)&&!(ap&&ap.x===x&&ap.y===y&&ap.z===z);
+ for(let t=0;t<60;t++){const z=1+(Math.random()*zs|0),x=Math.random()*N|0,y=Math.random()*N|0,v=Math.random()<.5,x2=x+(v?0:1),y2=y+(v?1:0);
+  if(!ok(z,x,y)||!ok(z,x2,y2))continue;
+  for(const[a,b]of[[x,y],[x2,y2]]){up[z][b*N+a]=1;oev.push({f:rec.length,z,i:b*N+a})}stc+=2;return}}
+const CL={h:['#6ff0a0','#47c47d','#35a064'],b:['#3fcf7a','#2fa862','#238750'],o:['#a3abb4','#838b94','#6a717a'],a:['#ff7a7a','#dc4a4a','#b53838']};
+function draw3D(){const f=rec[rf],dk=dark(),co=Math.cos(yaw),si_=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const U=W*.95/Math.sqrt(2*N*N+H*H),ox=W/2,oy=W/2+H*U*cp/2;
+ const rot=(u,v)=>[u*co-v*si_,u*si_+v*co];
+ const P=(u,v,h)=>{const[x,y]=rot(u-N/2,v-N/2);return[ox+x*U,oy+y*U*sp-h*U*cp]};
+ const poly=(q,c)=>{cx.fillStyle=c;cx.beginPath();q.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath();cx.fill()};
+ cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,W);
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++)poly([P(x,y,0),P(x+1,y,0),P(x+1,y+1,0),P(x,y+1,0)],`hsl(130,${dk?22:40}%,${(x+y)%2?(dk?22:77):(dk?27:68)}%)`);
+ // 頭=緑 → 尾=黄。短いうちは緑寄りの色だけを使う
+ const gc=(i,n)=>{const t=i/Math.max(n-1,GRAD),h=140-92*t,sa=62+23*t,l=50+6*t;return[`hsl(${h},${sa}%,${l}%)`,`hsl(${h},${sa}%,${l-9}%)`,`hsl(${h},${sa}%,${l-18}%)`]};
+ const it=[];for(let i=0;i<f.s.length;i+=3)it.push([f.s[i],f.s[i+1],f.s[i+2],gc(i/3,f.s.length/3),1]);
+ for(const o of oev)if(o.f<=rf)it.push([o.i%N,(o.i/N)|0,o.z,CL.o,1]);
+ if(f.a)it.push([f.a[0],f.a[1],f.a[2],CL.a,.6]);
+ // 奥から順に描く
+ it.forEach(a=>a.push(rot(a[0]+.5-N/2,a[1]+.5-N/2)[1]*cp+(a[2]+.5)*sp));it.sort((a,b)=>a[5]-b[5]);
+ for(const[x,y,z,c,s]of it){const m=(1-s)/2,a=x+m,b=y+m,t=z+s,q=[[a,b],[a+s,b],[a+s,b+s],[a,b+s]],nm=[[0,-1],[1,0],[0,1],[-1,0]];
+  for(let k=0;k<4;k++){const[nx,ny]=rot(...nm[k]);if(ny<=.001)continue;const p=q[k],r=q[(k+1)%4];
+   poly([P(p[0],p[1],t),P(r[0],r[1],t),P(r[0],r[1],z),P(p[0],p[1],z)],nx>0?c[2]:c[1])}
+  poly(q.map(p=>P(p[0],p[1],t)),c[0])}}
+function loop(now){const ms=MS();if(st==='play'&&now>pause&&now-last>=ms){last+=ms;if(now-last>ms)last=now;step()}
+ if(st==='replay'&&rp&&now-rlast>=120){rlast=now;if(rf<rec.length-1){rf++;$('sl').value=rf}else{rp=false;$('pp').textContent='▶'}}if(sn)draw(now);requestAnimationFrame(loop)}
 
 function turn(d){if(st!=='play')return;const l=dq.length?dq[dq.length-1]:dir;if((d[0]===-l[0]&&d[1]===-l[1])||(d[0]===l[0]&&d[1]===l[1]))return;if(dq.length<3)dq.push(d)}
 const KM={ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]};
-addEventListener('keydown',e=>{const d=KM[e.key];if(d){e.preventDefault();turn(d)}else if((e.key==='Enter'||e.key===' ')&&st!=='play'){e.preventDefault();start()}});
+addEventListener('keydown',e=>{const d=KM[e.key];if(d){e.preventDefault();turn(d)}else if((e.key==='Enter'||e.key===' ')&&st!=='play'&&st!=='replay'){e.preventDefault();start()}});
 let t0;cv.addEventListener('touchstart',e=>{t0=e.touches[0]},{passive:true});
 cv.addEventListener('touchend',e=>{if(!t0)return;const t=e.changedTouches[0],dx=t.clientX-t0.clientX,dy=t.clientY-t0.clientY;if(Math.max(Math.abs(dx),Math.abs(dy))>24)turn(Math.abs(dx)>Math.abs(dy)?[Math.sign(dx),0]:[0,Math.sign(dy)])});
+// 3D表示: 左右ドラッグで回転、上下ドラッグで傾き
+cv.addEventListener('pointerdown',e=>{if(st!=='replay')return;drag={id:e.pointerId,x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(st!=='replay'||!drag||drag.id!==e.pointerId)return;yaw+=(e.clientX-drag.x)*.012;pitch=Math.max(.15,Math.min(Math.PI/2,pitch+(e.clientY-drag.y)*.008));drag.x=e.clientX;drag.y=e.clientY});
+for(const n of['pointerup','pointercancel'])cv.addEventListener(n,()=>{drag=null});
 document.querySelectorAll('#pad button').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();turn(b.dataset.d.split(',').map(Number))}));
 
-function menuBtns(){for(const[id,arr,get,set]of[['dr',D.map(d=>d.t),()=>di,i=>{di=i;init()}],['mr',MODES,()=>om,i=>{om=i}]]){const r=$(id);r.innerHTML='';arr.forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;if(get()===i)b.className='on';b.onclick=()=>{set(i);menuBtns()};r.append(b)})}}
+function menuBtns(){for(const[id,arr,get,set]of[['dr',D.map(d=>d.t),()=>di,i=>{di=i;init()}],['mr',MODES,()=>om,i=>{om=i}],['sr',SP.map(s=>s.t),()=>si,i=>{si=i}]]){const r=$(id);r.innerHTML='';arr.forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;if(get()===i)b.className='on';b.onclick=()=>{set(i);menuBtns()};r.append(b)})}}
 function start(){init();st='play';$('menu').style.display='none';last=performance.now()}
+$('rpb').onclick=()=>{st='replay';$('menu').style.display='none';$('rc').style.display='flex';rf=0;rp=true;rlast=performance.now();$('sl').max=rec.length-1;$('sl').value=0;$('pp').textContent='⏸'};
+$('pp').onclick=()=>{if(!rp&&rf>=rec.length-1)rf=0;rp=!rp;$('pp').textContent=rp?'⏸':'▶'};
+$('sl').oninput=e=>{rf=+e.target.value;rp=false;$('pp').textContent='▶'};
+$('ro').onclick=()=>{yaw+=Math.PI/2};
+$('cl').onclick=()=>{st='over';$('rc').style.display='none';$('menu').style.display='flex'};
 $('go').onclick=start;
 addEventListener('resize',()=>{if(st!=='play'){const keep=sn;size()}else size()});
 init();menuBtns();requestAnimationFrame(loop);
