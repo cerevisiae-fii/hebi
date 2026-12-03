@@ -50,7 +50,7 @@ function spawnApple(){const b=new Set(sn.map(s=>(s.z*N+s.y)*N+s.x)),c=[];
  for(let z=0;z<=maxL;z++)for(let i=0;i<N*N;i++)if(!OB(z)[i]&&!b.has(z*N*N+i))c.push({x:i%N,y:(i/N)|0,z});
  ap=c.length?c[Math.random()*c.length|0]:null;if(ap)ap.seen=ap.z<=sn[0].z}
 
-// 障害物: 盤面を最後まで埋められるよう、(1)隣り合う2マス(白黒1つずつ=偶奇維持) (2)袋小路なし(全マス次数2以上) (3)連結 (4)切断点なし をすべて満たす時だけ置く
+// 1階の障害物: 盤面を最後まで埋められるよう、(1)2マスは市松の色違い(離れていてよい) (2)袋小路なし(全マス次数2以上) (3)連結 (4)切断点なし をすべて満たす時だけ置く
 function valid(){const f=[];for(let i=0;i<N*N;i++)if(!ob[i])f.push(i);
  const nb=i=>{const x=i%N,y=(i/N)|0,r=[];if(x>0&&!ob[i-1])r.push(i-1);if(x<N-1&&!ob[i+1])r.push(i+1);if(y>0&&!ob[i-N])r.push(i-N);if(y<N-1&&!ob[i+N])r.push(i+N);return r};
  for(const i of f)if(nb(i).length<2)return false;
@@ -60,8 +60,8 @@ function valid(){const f=[];for(let i=0;i<N*N;i++)if(!ob[i])f.push(i);
  return true}
 function addObs(){if(obc>=cap)return;const h=sn[0];
  const bad=(a,b)=>ob[b*N+a]||sn.some(s=>s.x===a&&s.y===b)||(ap&&ap.x===a&&ap.y===b)||Math.abs(a-h.x)+Math.abs(b-h.y)<4;
- for(let t=0;t<50;t++){const x=Math.random()*N|0,y=Math.random()*N|0,v=Math.random()<.5,x2=x+(v?0:1),y2=y+(v?1:0);
-  if(x2>=N||y2>=N||bad(x,y)||bad(x2,y2))continue;
+ for(let t=0;t<200;t++){const x=Math.random()*N|0,y=Math.random()*N|0,x2=Math.random()*N|0,y2=Math.random()*N|0;
+  if((x+y+x2+y2)%2===0||bad(x,y)||bad(x2,y2))continue;
   ob[y*N+x]=ob[y2*N+x2]=1;if(valid()){obc+=2;oev.push({f:rec.length,z:0,i:y*N+x},{f:rec.length,z:0,i:y2*N+x2});return}ob[y*N+x]=ob[y2*N+x2]=0}}
 
 function die(msg){st='over';$('mt').textContent='ゲームオーバー';$('ms').textContent=msg+'　スコア '+score+(maxL>0?' / 到達 '+(H<3?'上階':(maxL+1)+'階'):'')+'\n'+D[di].t+' / '+MODES[om]+' / 速度 '+SP[si].t;$('go').textContent='もう一度';$('rpb').style.display=rec.length>1?'':'none';$('menu').style.display='flex';menuBtns()}
@@ -78,7 +78,7 @@ function step(){if(dq.length)dir=dq.shift();const h=sn[0];let x=h.x,y=h.y,z=h.z;
  oldSn=sn.slice();hz0=h.z;tickT=last;
  sn.unshift({x,y,z});if(!eat)sn.pop();
  if(z>h.z){const first=maxL===0;if(z>maxL)maxL=z;eff={t:performance.now(),big:first,d:0};if(first)pause=performance.now()+450}
- if(eat){score++;ap=null;if(om){addObs();if(maxL>0)addStack()}spawnApple()}else if(!ap)spawnApple();
+ if(eat){score++;ap=null;if(om){const m=score%3;if(m===1)addObs();else if(m===2&&maxL>0)addStack()}spawnApple()}else if(!ap)spawnApple();
  if(ap&&z>=ap.z)ap.seen=true;
  for(let q=1;q<=z;q++){const u=up[q];for(let i=0;i<N*N;i++)if(u[i]===1)u[i]=2}
  snap();
@@ -116,13 +116,13 @@ function draw(now){if(st==='replay'){draw3D();return}const e=Math.min(1,(now-tic
  cx.save();cx.translate(W/2+sx,W/2+sy);cx.scale(sc,sc);cx.translate(-W/2,-W/2);
  const hue=hueAt(dz),a=`hsl(${hue},${dk?22:40}%,${dk?22:77}%)`,b=`hsl(${hue},${dk?22:40}%,${dk?27:68}%)`;
  for(let y=0;y<N;y++)for(let x=0;x<N;x++){cx.fillStyle=(x+y)%2?a:b;cx.fillRect(x*cell,y*cell,cell,cell)}
- const kmax=Math.ceil(dz-.001),topL=Math.max(kmax,...sn.map(s=>s.z));
+ const kmax=Math.ceil(dz-.001),topL=Math.max(kmax,maxL,...sn.map(s=>s.z));
  for(let k=0;k<=topL;k++){const d=k-dz;let al=Math.max(.1,Math.min(1,1-.6*Math.abs(d)));if(d>.05)al*=.6;const o=-d*cell*.12;
   cx.save();cx.globalAlpha=al;cx.translate(o,o);
   const dl=Math.round(Math.abs(k-dz)),gr=dk?(dl===1?'#8a9198':'#59606a'):(dl===1?'#8b9197':'#c4c7ca');
-  {const O=OB(k);for(let i=0;i<N*N;i++)if(O[i]&&(k===0||k<=kmax||O[i]===2))rock(i,dl===0?(dk?'#5a626c':'#7d8791'):gr)}
+  {const O=OB(k);for(let i=0;i<N*N;i++)if(O[i])rock(i,dl===0?(dk?'#5a626c':'#7d8791'):(d>.05&&dl===1)?'#e61e1e':gr)}
   if(ap&&ap.z===k&&(ap.seen||k<=kmax))apple(ap);
-  snakeLayer(k,dl===0?(dk?'#3fcf7a':'#1f9a52'):gr,e);
+  snakeLayer(k,(dl===0||(d>.05&&dl===1))?(dk?'#3fcf7a':'#1f9a52'):gr,e);
   if(k===Math.round(dz))eyes(e);
   cx.restore()}
  if(ap&&ap.seen&&ap.z>topL){const o=-(ap.z-dz)*cell*.12;cx.save();cx.globalAlpha=.55;cx.translate(o,o);apple(ap);cx.restore()}
@@ -130,12 +130,18 @@ function draw(now){if(st==='replay'){draw3D();return}const e=Math.min(1,(now-tic
 }
 
 function snap(){const s=new Int8Array(sn.length*3);sn.forEach((p,i)=>{s[i*3]=p.x;s[i*3+1]=p.y;s[i*3+2]=p.z});rec.push({s,a:ap?[ap.x,ap.y,ap.z]:null})}
-// 障害物の積み重ね: 既存の障害物の真上に1マスずつ置く(下の障害物に完全に乗るので、1層目の埋め尽くしには影響しない)
-function addStack(){const zs=Math.min(maxL,H-2);/* 最上階(H-1)には置かない */if(stc>=2*N||zs<1)return;const h=sn[0];
- const ok=(z,x,y)=>x<N&&y<N&&OB(z-1)[y*N+x]&&!OB(z)[y*N+x]&&Math.abs(x-h.x)+Math.abs(y-h.y)>=3&&!sn.some(s=>s.x===x&&s.y===y&&s.z===z)&&!(ap&&ap.x===x&&ap.y===y&&ap.z===z);
- for(let t=0;t<60;t++){const z=1+(Math.random()*zs|0),x=Math.random()*N|0,y=Math.random()*N|0,v=Math.random()<.5,x2=x+(v?0:1),y2=y+(v?1:0);
-  if(!ok(z,x,y)||!ok(z,x2,y2))continue;
-  for(const[a,b]of[[x,y],[x2,y2]]){up[z][b*N+a]=1;oev.push({f:rec.length,z,i:b*N+a})}stc+=2;return}}
+// 上の階の障害物: 到達済みの階(最上階を含む)に毎回2つ。下の支えは不要・隣接不要。
+// 2つはできるだけ別々の階に置き、1階あたりの上限(盤面の約6%)を超えない。頭から3マス以内には置かない
+function addStack(){const zs=Math.min(maxL,H-1);if(zs<1)return;const h=sn[0],lim=Math.max(2,Math.round(N*N*.06)),g=[];
+ for(let z=1;z<=zs;z++){let cnt=0;for(let i=0;i<N*N;i++)if(up[z][i])cnt++;if(cnt>=lim)continue;
+  const c=[];for(let i=0;i<N*N;i++){const x=i%N,y=(i/N)|0;
+   if(!up[z][i]&&Math.abs(x-h.x)+Math.abs(y-h.y)>=3&&!sn.some(s=>s.x===x&&s.y===y&&s.z===z)&&!(ap&&ap.x===x&&ap.y===y&&ap.z===z))c.push(i)}
+  if(c.length)g.push({z,c,room:lim-cnt})}
+ let last=-1;
+ for(let n=0;n<2&&g.length;n++){
+  let pool=g.filter(o=>o.z!==last&&o.room>0&&o.c.length);if(!pool.length)pool=g.filter(o=>o.room>0&&o.c.length);if(!pool.length)break;
+  const o=pool[Math.random()*pool.length|0],i=o.c.splice(Math.random()*o.c.length|0,1)[0];
+  up[o.z][i]=1;o.room--;last=o.z;oev.push({f:rec.length,z:o.z,i});stc++}}
 const CL={h:['#6ff0a0','#47c47d','#35a064'],b:['#3fcf7a','#2fa862','#238750'],o:['#242424','#141414','#050505'],a:['#ff7a7a','#dc4a4a','#b53838']};
 function draw3D(){const f=rec[rf],dk=dark(),co=Math.cos(yaw),si_=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
  const U=W*.95/Math.sqrt(2*N*N+H*H),ox=W/2,oy=W/2+H*U*cp/2;
@@ -146,16 +152,21 @@ function draw3D(){const f=rec[rf],dk=dark(),co=Math.cos(yaw),si_=Math.sin(yaw),c
  for(let y=0;y<N;y++)for(let x=0;x<N;x++)poly([P(x,y,0),P(x+1,y,0),P(x+1,y+1,0),P(x,y+1,0)],`hsl(130,${dk?22:40}%,${(x+y)%2?(dk?32:77):(dk?38:68)}%)`);
  // 頭から尾へ: 緑→黄、彩度と明度を下げる(頭がグラデーションの起点)
  const gc=(i,n)=>{const t=i/Math.max(n-1,GRAD),h=120-70*t,sa=100-45*t,l=50-18*t;return[`hsl(${h},${sa}%,${l}%)`,`hsl(${h},${sa}%,${l-10}%)`,`hsl(${h},${sa}%,${l-20}%)`]};
- const it=[];for(let i=0;i<f.s.length;i+=3)it.push([f.s[i],f.s[i+1],f.s[i+2],gc(i/3,f.s.length/3),1]);
- for(const o of oev)if(o.f<=rf)it.push([o.i%N,(o.i/N)|0,o.z,CL.o,1]);
+ // 体の箱は隙間を空け、前後の節とつながる面だけマスの端まで伸ばす
+ const G=.15,link=i=>{const[x,y,z]=f.s.slice(i,i+3),b=[x+G,x+1-G,y+G,y+1-G,z,z+1-2*G];
+  for(const j of[i-3,i+3]){if(j<0||j>=f.s.length)continue;const dx=f.s[j]-x,dy=f.s[j+1]-y,dz=f.s[j+2]-z;if(Math.abs(dx)+Math.abs(dy)+Math.abs(dz)!==1)continue;
+   if(dx>0)b[1]=x+1;if(dx<0)b[0]=x;if(dy>0)b[3]=y+1;if(dy<0)b[2]=y;if(dz>0)b[5]=z+1}
+  return b};
+ const it=[];for(let i=0;i<f.s.length;i+=3)it.push([f.s[i],f.s[i+1],f.s[i+2],gc(i/3,f.s.length/3),1,link(i)]);
+ for(const o of oev)if(o.f<=rf)it.push([o.i%N,(o.i/N)|0,o.z,CL.o,.68,null,.5]);
  if(f.a)it.push([f.a[0],f.a[1],f.a[2],CL.a,.6]);
  // 奥から順に描く
- it.forEach(a=>a.push(rot(a[0]+.5-N/2,a[1]+.5-N/2)[1]*cp+(a[2]+.5)*sp));it.sort((a,b)=>a[5]-b[5]);
- for(const[x,y,z,c,s]of it){
-  const m=(1-s)/2,a=x+m,b=y+m,t=z+s,q=[[a,b],[a+s,b],[a+s,b+s],[a,b+s]],nm=[[0,-1],[1,0],[0,1],[-1,0]];
+ it.forEach(a=>a.d=rot(a[0]+.5-N/2,a[1]+.5-N/2)[1]*cp+(a[2]+.5)*sp);it.sort((a,b)=>a.d-b.d);
+ for(const[x,y,z,c,s,box,al]of it){cx.globalAlpha=al??1;
+  const m=(1-s)/2,[x0,x1,y0,y1,z0,t]=box||[x+m,x+m+s,y+m,y+m+s,z,z+s],q=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]],nm=[[0,-1],[1,0],[0,1],[-1,0]];
   for(let k=0;k<4;k++){const[nx,ny]=rot(...nm[k]);if(ny<=.001)continue;const p=q[k],r=q[(k+1)%4];
-   poly([P(p[0],p[1],t),P(r[0],r[1],t),P(r[0],r[1],z),P(p[0],p[1],z)],nx>0?c[2]:c[1])}
-  poly(q.map(p=>P(p[0],p[1],t)),c[0]);}}
+   poly([P(p[0],p[1],t),P(r[0],r[1],t),P(r[0],r[1],z0),P(p[0],p[1],z0)],nx>0?c[2]:c[1])}
+  poly(q.map(p=>P(p[0],p[1],t)),c[0]);}cx.globalAlpha=1}
 function loop(now){const ms=MS();if(st==='play'&&now>pause&&now-last>=ms){last+=ms;if(now-last>ms)last=now;step()}
  if(st==='replay'&&rp&&now-rlast>=120){rlast=now;if(rf<rec.length-1){rf++;$('sl').value=rf}else{rp=false;$('pp').textContent='▶'}}if(sn)draw(now);requestAnimationFrame(loop)}
 
